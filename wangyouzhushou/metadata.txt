@@ -1,0 +1,25 @@
+[general]
+name=网优助手
+qgisMinimumVersion=4.0
+qgisMaximumVersion=4.99
+description=QGIS 里的网络优化助手：从 Excel/CSV 生成基站覆盖扇区，按小区名或经纬度搜索定位，点地图识别要素，绘制点线面与形状，罗盘量角测距。
+about=<b>网优助手</b>是 QGIS 里的网络优化助手，含 5 个功能：制作扇区、搜索、要素识别、绘制、罗盘。
+    <br><br><b>主要功能：</b>
+    <ul>
+      <li><b>制作扇区：</b>从 Excel/CSV 工参库生成基站覆盖扇区（方位角、波束宽度、覆盖半径、图层颜色）。</li>
+      <li><b>搜索：</b>按小区名或经纬度搜索小区并定位，支持多图层勾选。</li>
+      <li><b>要素识别：</b>点击地图识别要素、查看属性，支持编辑几何与属性。</li>
+      <li><b>绘制：</b>在地图上绘制点、线、面与矩形、圆形等形状。</li>
+      <li><b>罗盘：</b>交互式量角器，测量扇区方向、距离与波束宽度，可画方位角扇区。</li>
+    </ul>
+version=2.1
+author=GUYU
+email=gszyhewei1@gmail.com
+homepage=https://github.com/gszyxiaohe/wangyouzhushou
+tracker=https://github.com/gszyxiaohe/wangyouzhushou/issues
+repository=https://github.com/gszyxiaohe/wangyouzhushou
+experimental=False
+deprecated=False
+
+license=GPLv3
+icon=icon.png

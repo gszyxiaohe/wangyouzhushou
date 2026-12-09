@@ -180,14 +180,14 @@ class ShapeDrawMapTool(QgsMapTool):
         self.reset()
         try:
             self.iface.actionPan().trigger()
-        except Exception:
+        except Exception:  # nosec B110
             pass
         try:
             self.iface.messageBar().pushMessage(
                 "绘制", "绘制目标图层已被删除，已切回平移工具。",
                 level=Qgis.MessageLevel.Warning, duration=6,
             )
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     def set_target(self, layer, shape, sides=6):
@@ -242,7 +242,7 @@ class ShapeDrawMapTool(QgsMapTool):
         try:
             transform = QgsCoordinateTransform(canvas_crs, layer_crs, QgsProject.instance())
             return transform.transform(map_point)
-        except Exception:
+        except Exception:  # nosec B110
             pass
         # 吸附点换算失败：退回未吸附的原始点再试一次
         try:
@@ -252,7 +252,7 @@ class ShapeDrawMapTool(QgsMapTool):
         if raw_point is not None and (raw_point.x() != map_point.x() or raw_point.y() != map_point.y()):
             try:
                 return transform.transform(raw_point)
-            except Exception:
+            except Exception:  # nosec B110
                 pass
         # 点超出了工程坐标系的有效范围，转换会抛 QgsCsException；
         # 第一次失败时在消息栏提示一次原因和改法，之后静默跳过，不再刷屏
@@ -266,7 +266,7 @@ class ShapeDrawMapTool(QgsMapTool):
                     "请缩放回数据范围（图层右键“缩放到图层”）再试；如果反复出现，请把当时的工程坐标系告诉我。",
                     level=Qgis.MessageLevel.Warning, duration=10,
                 )
-            except Exception:
+            except Exception:  # nosec B110
                 pass
         return None
 
@@ -338,7 +338,7 @@ class ShapeDrawMapTool(QgsMapTool):
                     "绘制", "图层不在编辑状态，要素未加上。",
                     level=Qgis.MessageLevel.Warning, duration=5,
                 )
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             return
         feat = QgsFeature(layer.fields())
@@ -359,20 +359,20 @@ class ShapeDrawMapTool(QgsMapTool):
                         "绘制", "要素未加上：图层拒绝了这个要素（可能是字段约束或几何类型不匹配）。",
                         level=Qgis.MessageLevel.Warning, duration=6,
                     )
-                except Exception:
+                except Exception:  # nosec B110
                     pass
         except Exception:
             if begun:
                 try:
                     layer.destroyEditCommand()
-                except Exception:
+                except Exception:  # nosec B110
                     pass
             try:
                 self.iface.messageBar().pushMessage(
                     "绘制", "要素未加上：提交时出错。",
                     level=Qgis.MessageLevel.Warning, duration=6,
                 )
-            except Exception:
+            except Exception:  # nosec B110
                 pass
 
 
@@ -404,11 +404,11 @@ class LineDrawMapTool(ShapeDrawMapTool):
         self._transform_warned = False
         try:
             self._rubber.reset(Qgis.GeometryType.Line)
-        except Exception:
+        except Exception:  # nosec B110
             pass
         try:
             self._snap_indicator.setMatch(QgsPointLocator.Match())
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     def _tolerance_map_units(self):
@@ -450,7 +450,7 @@ class LineDrawMapTool(ShapeDrawMapTool):
         if len(pts) < 2:
             try:
                 self._rubber.reset(Qgis.GeometryType.Line)
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             return
         try:
@@ -461,7 +461,7 @@ class LineDrawMapTool(ShapeDrawMapTool):
             return
         try:
             self._rubber.setToGeometry(geom, self.layer)
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     def canvasPressEvent(self, event):
@@ -525,7 +525,7 @@ class LineDrawMapTool(ShapeDrawMapTool):
                     "绘制", "图层不在编辑状态，要素未加上。",
                     level=Qgis.MessageLevel.Warning, duration=5,
                 )
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             return
         try:
@@ -552,18 +552,18 @@ class LineDrawMapTool(ShapeDrawMapTool):
                         "绘制", "要素未加上：图层拒绝了这个要素（可能是字段约束或几何类型不匹配）。",
                         level=Qgis.MessageLevel.Warning, duration=6,
                     )
-                except Exception:
+                except Exception:  # nosec B110
                     pass
         except Exception:
             if begun:
                 try:
                     layer.destroyEditCommand()
-                except Exception:
+                except Exception:  # nosec B110
                     pass
             try:
                 self.iface.messageBar().pushMessage(
                     "绘制", "要素未加上：提交时出错。",
                     level=Qgis.MessageLevel.Warning, duration=6,
                 )
-            except Exception:
+            except Exception:  # nosec B110
                 pass

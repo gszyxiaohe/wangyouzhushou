@@ -596,12 +596,12 @@ class CompassMapTool(QgsMapTool):
         self.is_active = False
         try:
             self._canvas.viewport().removeEventFilter(self.event_filter)
-        except Exception:
+        except Exception:  # nosec B110
             pass
         try:
             if self.canvas_item:
                 self.canvas_item.hide()
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     def force_deactivate(self):

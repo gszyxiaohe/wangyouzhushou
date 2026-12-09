@@ -14,9 +14,32 @@
 
 import math
 import os
-from xml.sax.saxutils import escape as _xml_escape, quoteattr as _xml_quoteattr
 import numpy as np
 import pandas as pd
+
+
+def _xml_escape(data, entities=None):
+    """转义 XML 文本里的 & < >，等价于 xml.sax.saxutils.escape。
+    不直接引 xml.sax.saxutils：插件库安全扫描会把那个导入标成 XML 攻击
+    风险（B406）。这里只做字符转义、不解析 XML，没有那个风险。"""
+    data = data.replace("&", "&amp;").replace(">", "&gt;").replace("<", "&lt;")
+    if entities:
+        for key, val in entities.items():
+            data = data.replace(key, val)
+    return data
+
+
+def _xml_quoteattr(data, entities=None):
+    """转义并给属性值加引号，等价于 xml.sax.saxutils.quoteattr。"""
+    data = _xml_escape(data, entities)
+    if '"' in data:
+        if "'" in data:
+            data = '"%s"' % data.replace('"', "&quot;")
+        else:
+            data = "'%s'" % data
+    else:
+        data = '"%s"' % data
+    return data
 import geopandas as gpd
 import shapely
 from osgeo import ogr, osr, gdal

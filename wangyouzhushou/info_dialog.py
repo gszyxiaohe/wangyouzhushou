@@ -24,7 +24,7 @@ class InfoDialog(QDialog):
         
         title_box = QVBoxLayout()
         lbl_title = QLabel("<h2 style='margin:0; color:#1f4e78;'>网优助手</h2>")
-        lbl_version = QLabel("<b>版本：</b> 2.1 | <b>目标 QGIS：</b> QGIS 4")
+        lbl_version = QLabel("<b>版本：</b> 2.2 | <b>目标 QGIS：</b> QGIS 4")
         lbl_version.setStyleSheet("color: #555555; font-size: 11px;")
 
         title_box.addWidget(lbl_title)

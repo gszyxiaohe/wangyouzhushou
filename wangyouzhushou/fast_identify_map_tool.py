@@ -71,7 +71,7 @@ class FastIdentifyMapTool(QgsMapTool):
         丢弃旧对象前应调这个方法（主插件侧的接线问题，不在本文件改动范围）。"""
         try:
             QgsProject.instance().layersRemoved.disconnect(self._on_layers_removed)
-        except Exception:
+        except Exception:  # nosec B110
             pass
         self._indexes.clear()
         self._hooked_layers.clear()
@@ -109,7 +109,7 @@ class FastIdentifyMapTool(QgsMapTool):
             return
         try:
             self._indexes.pop(sender.id(), None)
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     def _get_index(self, layer):
@@ -312,7 +312,7 @@ class FastIdentifyMapTool(QgsMapTool):
                     continue
                 tol_layer = self._tolerance_in_layer(layer, pt_map, pt_layer, tolerance)
                 hits = self._query_vector_layer(layer, pt_layer, tol_layer)
-            except Exception:
+            except Exception:  # nosec B112
                 continue
             if hits:
                 name = self.dialog.display_name(hits[0], layer)

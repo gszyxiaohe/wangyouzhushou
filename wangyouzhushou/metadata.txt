@@ -12,7 +12,7 @@ about=<b>网优助手</b>是 QGIS 里的网络优化助手，含 5 个功能：�
       <li><b>绘制：</b>在地图上绘制点、线、面与矩形、圆形等形状。</li>
       <li><b>罗盘：</b>交互式量角器，测量扇区方向、距离与波束宽度，可画方位角扇区。</li>
     </ul>
-version=2.1
+version=2.2
 author=GUYU
 email=gszyhewei1@gmail.com
 homepage=https://github.com/gszyxiaohe/wangyouzhushou

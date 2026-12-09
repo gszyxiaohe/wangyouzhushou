@@ -149,7 +149,7 @@ class FastIdentifyDialog(QDialog):
         super().showEvent(event)
         try:
             self._refresh_selected_feature()
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     def _refresh_selected_feature(self):
@@ -222,7 +222,7 @@ class FastIdentifyDialog(QDialog):
         """关闭面板：清掉识别高亮，地图工具切回平移工具。"""
         try:
             self.clear_identify_selection()
-        except Exception:
+        except Exception:  # nosec B110
             pass
         try:
             self.iface.actionPan().trigger()
@@ -230,7 +230,7 @@ class FastIdentifyDialog(QDialog):
             # actionPan 触发失败时直接换地图工具兜底，别悄悄留在识别工具上
             try:
                 self.iface.mapCanvas().setMapTool(QgsMapToolPan(self.iface.mapCanvas()))
-            except Exception:
+            except Exception:  # nosec B110
                 pass
         super().closeEvent(event)
 
@@ -294,7 +294,7 @@ class FastIdentifyDialog(QDialog):
             try:
                 if not n.isVisible():
                     return False
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             n = n.parent()
         return True
@@ -350,7 +350,7 @@ class FastIdentifyDialog(QDialog):
                     active = self.iface.activeLayer()
                     if active is None or active.id() != self._layer.id():
                         self.iface.setActiveLayer(self._layer)
-                except Exception:
+                except Exception:  # nosec B110
                     pass
             self.lbl_hint.setText(f"当前识别图层：{self._layer.name()}，点击地图上的要素查看属性；重叠处重复点击可逐个切换；鼠标悬停只看名字。")
         self._fill_display_name_combo()
@@ -431,7 +431,7 @@ class FastIdentifyDialog(QDialog):
                 continue
             try:
                 other.removeSelection()
-            except Exception:
+            except Exception:  # nosec B110
                 pass
         try:
             layer.selectByIds(list(ids))
@@ -443,7 +443,7 @@ class FastIdentifyDialog(QDialog):
         try:
             if hasattr(canvas, "flashFeatureIds"):
                 canvas.flashFeatureIds(layer, list(ids))
-        except Exception:
+        except Exception:  # nosec B110
             pass
         canvas.refresh()
 
@@ -460,7 +460,7 @@ class FastIdentifyDialog(QDialog):
                 continue
             try:
                 layer.removeSelection()
-            except Exception:
+            except Exception:  # nosec B110
                 pass
         self._highlighted_layer_ids.clear()
         self.iface.mapCanvas().refresh()
@@ -492,7 +492,7 @@ class FastIdentifyDialog(QDialog):
                         val = exp.evaluate(ctx)
                         if val is not None and str(val).strip() != "":
                             return str(val)
-                except Exception:
+                except Exception:  # nosec B110
                     pass
         qgs_settings = QgsSettings()
         cellname_col = qgs_settings.value("WangYouZhuShou/field_cellname", "")
@@ -703,7 +703,7 @@ class FastIdentifyDialog(QDialog):
             finished = getattr(form_dlg, "finished", None)
             if callable(finished):
                 finished.connect(self._refresh_selected_feature)
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     def zoom_to_selected(self):

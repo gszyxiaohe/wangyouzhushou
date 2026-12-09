@@ -82,7 +82,7 @@ class WangYouZhuShou:
                 QgsProject.instance().layersRemoved.disconnect(
                     self.active_tool._on_layers_removed
                 )
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             self.active_tool = None
         # 关闭已缓存的对话框，避免卸载后对话框还飘在界面上
@@ -94,7 +94,7 @@ class WangYouZhuShou:
             if dlg is not None:
                 try:
                     dlg.close()
-                except Exception:
+                except Exception:  # nosec B110
                     pass
                 setattr(self, dlg_attr, None)
         # 罗盘工具：移除装在画布上的事件过滤器（如果它提供了 cleanup 方法）
@@ -104,13 +104,13 @@ class WangYouZhuShou:
             try:
                 if self.iface.mapCanvas().mapTool() is self.compass_tool:
                     self.iface.mapCanvas().unsetMapTool(self.compass_tool)
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             cleanup = getattr(self.compass_tool, "cleanup", None)
             if callable(cleanup):
                 try:
                     cleanup()
-                except Exception:
+                except Exception:  # nosec B110
                     pass
             self.compass_tool = None
         if self.toolbar:
@@ -240,7 +240,7 @@ class WangYouZhuShou:
         if self.active_tool is not None and canvas.mapTool() is self.active_tool:
             try:
                 self.iface.actionPan().trigger()
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             if identify_action is not None:
                 identify_action.setChecked(False)

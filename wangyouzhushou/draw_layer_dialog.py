@@ -238,7 +238,7 @@ class DrawLayerDialog(QDialog):
         if self._saved_snapping_config is not None:
             try:
                 QgsProject.instance().setSnappingConfig(self._saved_snapping_config)
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             self._saved_snapping_config = None
         # 关面板就把地图工具切回平移工具：不然画布还留在画图工具上，
@@ -456,7 +456,7 @@ class DrawLayerDialog(QDialog):
         self._crs_authid = crs_authid
         try:
             self.lbl_crs.setText(f"坐标系：跟随当前工程（{crs_authid}）")
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     def _on_snap_toggled(self, checked):
@@ -593,7 +593,7 @@ class DrawLayerDialog(QDialog):
             layer = QgsProject.instance().mapLayer(layer_id)
             if layer is not None:
                 layer.selectionChanged.disconnect(self._on_pending_selection)
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     def _on_pending_selection(self, *_args):
@@ -774,7 +774,7 @@ class DrawLayerDialog(QDialog):
         except Exception as exc:
             try:
                 layer.destroyEditCommand()
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             QMessageBox.warning(self, "绘制", f"合并失败：{exc}")
 
@@ -912,7 +912,7 @@ class DrawLayerDialog(QDialog):
         try:
             if layer.dataProvider().name() == "memory":
                 memory_note = "（内存图层：修改只保存在工程里，关 QGIS 前记得保存工程，或用图层右键“另存为”存成文件）"
-        except Exception:
+        except Exception:  # nosec B110
             pass
         self.iface.messageBar().pushMessage(
             "绘制", f"图层“{layer.name()}”的修改已保存，已退出编辑模式。要继续画，点一下点/线/面或形状按钮，会自动重新进入编辑。{memory_note}",

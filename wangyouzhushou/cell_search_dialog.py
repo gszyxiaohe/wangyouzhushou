@@ -151,7 +151,7 @@ class CellSearchDialog(QDialog):
         if self.coord_marker is not None:
             try:
                 self.iface.mapCanvas().scene().removeItem(self.coord_marker)
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             self.coord_marker = None
         super().closeEvent(event)
@@ -255,7 +255,7 @@ class CellSearchDialog(QDialog):
                     active = self.iface.activeLayer()
                     if active is None or active.id() != layer.id():
                         self.iface.setActiveLayer(layer)
-                except Exception:
+                except Exception:  # nosec B110
                     pass
         self._apply_layers()
 
@@ -502,7 +502,7 @@ class CellSearchDialog(QDialog):
             pt = geom.vertexAt(0)
             if pt is not None and not pt.isEmpty():
                 return QgsPointXY(pt)
-        except Exception:
+        except Exception:  # nosec B110
             pass
         try:
             return geom.centroid().asPoint()
@@ -542,7 +542,7 @@ class CellSearchDialog(QDialog):
         if self.coord_marker is not None:
             try:
                 canvas.scene().removeItem(self.coord_marker)
-            except Exception:
+            except Exception:  # nosec B110
                 pass
         marker = QgsVertexMarker(canvas)
         marker.setCenter(pt_canvas)
@@ -583,7 +583,7 @@ class CellSearchDialog(QDialog):
                         ).transformBoundingBox(rect_wgs)
                         to_wgs = QgsCoordinateTransform(
                             layer_crs, wgs84, QgsProject.instance())
-                    except Exception:
+                    except Exception:  # nosec B112
                         continue
                 request = QgsFeatureRequest().setFilterRect(rect_layer)
                 for feat in layer.getFeatures(request):
@@ -600,7 +600,7 @@ class CellSearchDialog(QDialog):
                     if to_wgs is not None:
                         try:
                             site = to_wgs.transform(site)
-                        except Exception:
+                        except Exception:  # nosec B112
                             continue  # 该要素站址超出图层坐标系有效范围，跳过
                     ranked.append((da.measureLine(pt_wgs, site), layer.id(), feat.id(), feat, layer))
             ranked.sort(key=lambda item: item[0])
@@ -717,7 +717,7 @@ class CellSearchDialog(QDialog):
         try:
             if hasattr(canvas, "flashFeatureIds"):
                 canvas.flashFeatureIds(layer, [fid])
-        except Exception:
+        except Exception:  # nosec B110
             pass
         self._dock_near()
         self.lbl_detail.setText(f"已定位：{self._display_name(feat)}")

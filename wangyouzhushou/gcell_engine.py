@@ -85,36 +85,82 @@ def _qgis_version():
     return ""
 
 
-def fast_read_input(file_path):
+def detect_csv_encoding(file_path):
+    """探测 CSV 文件编码：utf-8-sig → GBK → GB18030；都解不开时默认 utf-8-sig。
+    中文 Windows 下 Excel 导出的 CSV 常是 GBK 编码，pandas 默认按 UTF-8 读会把表头读成乱码。"""
+    try:
+        with open(file_path, "rb") as f:
+            sample = f.read(65536)
+    except Exception:  # nosec B110 B112
+        return "utf-8-sig"
+    for enc in ("utf-8-sig", "gbk", "gb18030"):
+        try:
+            sample.decode(enc)
+            return enc
+        except (UnicodeDecodeError, LookupError):  # nosec B110 B112
+            continue
+    return "utf-8-sig"
+
+
+def list_excel_sheets(file_path):
+    """返回 Excel 文件的全部工作表名；读不到返回 []。"""
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
+        try:
+            return list(wb.sheetnames)
+        finally:
+            wb.close()
+    except Exception:  # nosec B110 B112
+        pass
+    try:
+        from osgeo import ogr
+        ds = ogr.Open(file_path)
+        if ds is not None:
+            try:
+                return [ds.GetLayer(i).GetName() for i in range(ds.GetLayerCount())]
+            finally:
+                ds = None
+    except Exception:  # nosec B110 B112
+        pass
+    return []
+
+
+def fast_read_input(file_path, sheet=0):
     """
     Membaca file input (.xlsx / .xls / .csv) secara ultra-cepat untuk 600k+ baris.
     - Jika CSV: Menggunakan PyArrow C-Engine (multi-threaded, ~0.8-1.5 detik).
     - Jika Excel: Calamine (Rust) -> PyArrow -> OpenPyXL Streaming.
+    sheet：Excel 工作表序号（默认 0，即第一个）；CSV 没有工作表，忽略该参数。
     """
     ext = os.path.splitext(file_path)[1].lower()
 
     if ext == '.csv':
-        # OPSI 2: Direct CSV via PyArrow / C-Engine
+        # CSV 先探测编码：GBK 编码的中文表头按 UTF-8 读会乱码
+        enc = detect_csv_encoding(file_path)
+        if enc == "utf-8-sig":
+            # OPSI 2: Direct CSV via PyArrow / C-Engine
+            try:
+                return pd.read_csv(file_path, engine="pyarrow")
+            except Exception:  # nosec B110 B112
+                pass
         try:
-            return pd.read_csv(file_path, engine="pyarrow")
+            return pd.read_csv(file_path, engine="c", encoding=enc)
         except Exception:  # nosec B110 B112
-            pass
-        try:
-            return pd.read_csv(file_path, engine="c")
-        except Exception:  # nosec B110 B112
-            return pd.read_csv(file_path)
+            return pd.read_csv(file_path, encoding=enc)
     else:
         # OPSI 1: Excel Reader
-        return fast_read_excel(file_path)
+        return fast_read_excel(file_path, sheet=sheet)
 
 
-def fast_read_excel(file_path):
+def fast_read_excel(file_path, sheet=0):
     """
     Membaca file Excel besar (200MB+ / 600k+ baris) dengan kecepatan tinggi.
     Prioritas:
     1. Calamine (Rust engine - super cepat ~3-5s)
     2. PyArrow engine
     3. OpenPyXL Streaming Mode (read_only=True ~8-10s)
+    sheet：工作表序号（默认 0，即第一个）；由对话框里用户选的工作表决定。
     """
     ext = os.path.splitext(file_path)[1].lower()
     if ext == '.csv':
@@ -122,13 +168,13 @@ def fast_read_excel(file_path):
 
     # 1. Coba Engine Calamine (Rust) jika terpasang
     try:
-        return pd.read_excel(file_path, engine="calamine")
+        return pd.read_excel(file_path, engine="calamine", sheet_name=sheet)
     except Exception:  # nosec B110 B112
         pass
 
     # 2. Coba Engine PyArrow jika terpasang
     try:
-        return pd.read_excel(file_path, engine="pyarrow")
+        return pd.read_excel(file_path, engine="pyarrow", sheet_name=sheet)
     except Exception:  # nosec B110 B112
         pass
 
@@ -136,9 +182,9 @@ def fast_read_excel(file_path):
     try:
         import openpyxl
         wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
-        # 统一用第一个 sheet：对话框表头（GDAL 第 0 层）和 calamine/pyarrow 默认读的
-        # 都是第 1 个 sheet；用 wb.active 可能读到另一个活动 sheet，导致表头与数据不一致
-        ws = wb.worksheets[0]
+        # 读用户选的工作表（默认第一个）；序号越界时回落到第一个，避免表头与数据错位
+        idx = sheet if isinstance(sheet, int) and 0 <= sheet < len(wb.worksheets) else 0
+        ws = wb.worksheets[idx]
         
         rows_iter = ws.iter_rows(values_only=True)
         header = next(rows_iter)
@@ -156,7 +202,7 @@ def fast_read_excel(file_path):
         return pd.DataFrame(data, columns=clean_headers)
     except Exception:  # nosec B110 B112
         # Fallback terakhir ke Pandas default
-        return pd.read_excel(file_path)
+        return pd.read_excel(file_path, sheet_name=sheet)
 
 
 def _gdal_write_gpkg(gdf, gpkg_path, layer_name, interrupt_check=None):
@@ -275,13 +321,16 @@ def _gdal_write_gpkg(gdf, gpkg_path, layer_name, interrupt_check=None):
     return spatial_index_warning
 
 
-def fast_write_gpkg(gdf, gpkg_path, layer_name='GCell_4G', interrupt_check=None):
+def fast_write_gpkg(gdf, gpkg_path, layer_name=None, interrupt_check=None):
     """
     Penulisan file GeoPackage ultra-cepat untuk 600.000+ data.
     Menggunakan PyOGRIO jika ada, atau GDAL OGR C++ Transaction secara native.
     先写临时文件，成功后再原子替换目标文件：创建失败不丢旧成品。
     返回空间索引警告（无则返回 ""）。中断时抛 _GenerationInterrupted。
+    图层名未指定时取输出文件的文件名（去掉 .gpkg）。
     """
+    if not layer_name:
+        layer_name = os.path.splitext(os.path.basename(gpkg_path))[0]
     tmp_path = gpkg_path + ".tmp"
     try:
         # 清掉上次残留的临时文件
@@ -321,6 +370,22 @@ def fast_write_gpkg(gdf, gpkg_path, layer_name='GCell_4G', interrupt_check=None)
             pass
 
 
+def _read_one_column(file_path, sheet, column_name):
+    """只读 Excel 指定工作表的一列，返回 Series；读不到返回 None。
+    不走 GDAL：大表遇表头外杂值时 GDAL 会报“Adding too many columns...”而失败。
+    依次试 calamine → pyarrow → 默认引擎（.xlsx 常用 openpyxl，.xls 常用 xlrd）。"""
+    for _eng in ("calamine", "pyarrow", None):
+        try:
+            if _eng is None:
+                df_col = pd.read_excel(file_path, sheet_name=sheet, usecols=[column_name])
+            else:
+                df_col = pd.read_excel(file_path, sheet_name=sheet, usecols=[column_name], engine=_eng)
+            return df_col[column_name]
+        except Exception:  # nosec B110 B112
+            continue
+    return None
+
+
 class DistinctValuesWorker(QThread):
     """
     Worker Thread untuk mengambil distinct values.
@@ -330,10 +395,11 @@ class DistinctValuesWorker(QThread):
     finished_signal = pyqtSignal(list)
     error_signal = pyqtSignal(str)
 
-    def __init__(self, file_path, column_name, parent=None):
+    def __init__(self, file_path, column_name, sheet=0, parent=None):
         super().__init__(parent)
         self.file_path = file_path
         self.column_name = column_name
+        self.sheet = sheet
 
     def run(self):
         try:
@@ -342,10 +408,18 @@ class DistinctValuesWorker(QThread):
 
             if ext == '.csv':
                 # Fast CSV Single-Column Reader via PyArrow
-                try:
-                    df_col = pd.read_csv(self.file_path, usecols=[self.column_name], engine="pyarrow")
-                except Exception:  # nosec B110 B112
-                    df_col = pd.read_csv(self.file_path, usecols=[self.column_name], engine="c")
+                # 先探测编码：GBK 编码的中文表头按 UTF-8 读会乱码，导致按列名取数失败
+                enc = detect_csv_encoding(self.file_path)
+                if enc == "utf-8-sig":
+                    try:
+                        df_col = pd.read_csv(self.file_path, usecols=[self.column_name], engine="pyarrow")
+                    except Exception:  # nosec B110 B112
+                        df_col = pd.read_csv(self.file_path, usecols=[self.column_name], engine="c", encoding=enc)
+                else:
+                    try:
+                        df_col = pd.read_csv(self.file_path, usecols=[self.column_name], engine="c", encoding=enc)
+                    except Exception:  # nosec B110 B112
+                        df_col = pd.read_csv(self.file_path, usecols=[self.column_name], encoding=enc)
 
                 if self.isInterruptionRequested():
                     self.error_signal.emit(CANCELLED_MESSAGE)
@@ -353,41 +427,51 @@ class DistinctValuesWorker(QThread):
                 vals = df_col[self.column_name].dropna().astype(str).str.strip().unique()
                 distinct_vals = {normalize_band_value(v) for v in vals if v}
             else:
-                # OGR/GDAL C++ Driver untuk .xlsx
-                ds = ogr.Open(self.file_path)
-                if ds is None:
-                    self.error_signal.emit("无法通过 GDAL/OGR 驱动读取 Excel 文件。")
-                    return
-
-                try:
-                    layer = ds.GetLayer(0)
-                    if layer is None:
-                        self.error_signal.emit("无法读取 Excel 文件的第一个图层（图层为空）。")
+                # 先用 pandas 只读频段这一列：GDAL 读大表时，表里若有超出表头列数的杂值
+                # 会报“Adding too many columns...”而失败；pandas 没有这个限制
+                col_series = _read_one_column(self.file_path, self.sheet, self.column_name)
+                if col_series is not None:
+                    if self.isInterruptionRequested():
+                        self.error_signal.emit(CANCELLED_MESSAGE)
+                        return
+                    vals = col_series.dropna().astype(str).str.strip().unique()
+                    distinct_vals = {normalize_band_value(v) for v in vals if v}
+                else:
+                    # pandas 读不了（如 .xls 且缺 xlrd），回落到 GDAL SQL
+                    ds = ogr.Open(self.file_path)
+                    if ds is None:
+                        self.error_signal.emit("无法通过 GDAL/OGR 驱动读取 Excel 文件。")
                         return
 
-                    layer_name = layer.GetName()
+                    try:
+                        layer = ds.GetLayer(self.sheet)
+                        if layer is None:
+                            self.error_signal.emit("无法读取 Excel 文件的指定工作表（图层为空）。")
+                            return
 
-                    # Sanitasi identifier petik ganda untuk mencegah SQL Injection
-                    safe_col = str(self.column_name).replace('"', '""')
-                    safe_layer = str(layer_name).replace('"', '""')
-                    sql = f'SELECT DISTINCT "{safe_col}" FROM "{safe_layer}" WHERE "{safe_col}" IS NOT NULL'  # nosec B608
+                        layer_name = layer.GetName()
 
-                    res_layer = ds.ExecuteSQL(sql)
-                    if res_layer:
-                        try:
-                            feat = res_layer.GetNextFeature()
-                            while feat:
-                                if self.isInterruptionRequested():
-                                    self.error_signal.emit(CANCELLED_MESSAGE)
-                                    return
-                                val = feat.GetFieldAsString(0)
-                                if val and val.strip():
-                                    distinct_vals.add(normalize_band_value(val.strip()))
+                        # Sanitasi identifier petik ganda untuk mencegah SQL Injection
+                        safe_col = str(self.column_name).replace('"', '""')
+                        safe_layer = str(layer_name).replace('"', '""')
+                        sql = f'SELECT DISTINCT "{safe_col}" FROM "{safe_layer}" WHERE "{safe_col}" IS NOT NULL'  # nosec B608
+
+                        res_layer = ds.ExecuteSQL(sql)
+                        if res_layer:
+                            try:
                                 feat = res_layer.GetNextFeature()
-                        finally:
-                            ds.ReleaseResultSet(res_layer)
-                finally:
-                    ds = None
+                                while feat:
+                                    if self.isInterruptionRequested():
+                                        self.error_signal.emit(CANCELLED_MESSAGE)
+                                        return
+                                    val = feat.GetFieldAsString(0)
+                                    if val and val.strip():
+                                        distinct_vals.add(normalize_band_value(val.strip()))
+                                    feat = res_layer.GetNextFeature()
+                            finally:
+                                ds.ReleaseResultSet(res_layer)
+                    finally:
+                        ds = None
 
             if self.isInterruptionRequested():
                 self.error_signal.emit(CANCELLED_MESSAGE)
@@ -415,7 +499,7 @@ class GCellGeneratorWorker(QThread):
     finished_signal = pyqtSignal(str, str, int)  # gpkg_path, qml_path, total_rows
     error_signal = pyqtSignal(str)
 
-    def __init__(self, excel_path, gpkg_path, lon_col, lat_col, dir_col, alt_dir_col, band_col, band_configs, band_colors, parent=None):
+    def __init__(self, excel_path, gpkg_path, lon_col, lat_col, dir_col, alt_dir_col, band_col, band_configs, band_colors, sheet=0, parent=None):
         super().__init__(parent)
         self.excel_path = excel_path
         self.gpkg_path = gpkg_path
@@ -426,6 +510,7 @@ class GCellGeneratorWorker(QThread):
         self.band_col = band_col
         self.band_configs = band_configs
         self.band_colors = band_colors
+        self.sheet = sheet
         # 供对话框在完成提示里汇报（run() 内赋值）
         self.dropped_rows = 0
         self.band_unmatched_rows = 0
@@ -581,7 +666,7 @@ class GCellGeneratorWorker(QThread):
                     raise ValueError(f"频段“{_band}”的波束宽度无效（须在 (0, 360] 度内），当前值：{_bw}")
 
             # Membaca data via Fast Ingestion (Otomatis mendeteksi .csv PyArrow vs .xlsx Engine)
-            df = fast_read_input(self.excel_path)
+            df = fast_read_input(self.excel_path, sheet=self.sheet)
 
             # 重名列会被丢弃：先记录下来，完成时提示用户（不再静默）
             self.duplicate_columns = df.columns[df.columns.duplicated()].tolist()
@@ -693,7 +778,7 @@ class GCellGeneratorWorker(QThread):
                 self.error_signal.emit(CANCELLED_MESSAGE)
                 return
             self.gpkg_warning = fast_write_gpkg(
-                gdf, self.gpkg_path, layer_name='GCell_4G',
+                gdf, self.gpkg_path,
                 interrupt_check=self.isInterruptionRequested,
             ) or ""
 

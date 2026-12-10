@@ -29,7 +29,7 @@ from qgis.gui import QgsColorButton
 from qgis.core import QgsProject, QgsVectorLayer
 
 # Import Workers dari Engine Modul
-from .gcell_engine import DistinctValuesWorker, GCellGeneratorWorker, normalize_band_value, CANCELLED_MESSAGE
+from .gcell_engine import DistinctValuesWorker, GCellGeneratorWorker, normalize_band_value, CANCELLED_MESSAGE, detect_csv_encoding, list_excel_sheets
 
 
 class GCellGeneratorDialog(QDialog):
@@ -49,7 +49,7 @@ class GCellGeneratorDialog(QDialog):
         self.setWindowTitle("制作扇区")
 
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.WindowCloseButtonHint)
-        self.setFixedSize(620, 620)
+        self.setFixedSize(620, 650)
 
         main_layout = QVBoxLayout()
         main_layout.setSpacing(10)
@@ -72,6 +72,18 @@ class GCellGeneratorDialog(QDialog):
         input_layout.addWidget(self.txt_input_excel)
         input_layout.addWidget(self.btn_browse_input)
         main_layout.addLayout(input_layout)
+
+        # 1b. Dropdown "Sheet"（仅 Excel 有工作表；CSV 无工作表，下拉框禁用）
+        sheet_layout = QHBoxLayout()
+        lbl_sheet = QLabel("工作表：")
+        lbl_sheet.setFixedWidth(120)
+        self.cmb_sheet = QComboBox()
+        self.cmb_sheet.setEnabled(False)
+        self.cmb_sheet.currentIndexChanged.connect(self.on_sheet_changed)
+
+        sheet_layout.addWidget(lbl_sheet)
+        sheet_layout.addWidget(self.cmb_sheet)
+        main_layout.addLayout(sheet_layout)
 
         # 2. Entry Output .gpkg
         output_layout = QHBoxLayout()
@@ -191,6 +203,7 @@ class GCellGeneratorDialog(QDialog):
         if file_path:
             self.set_busy_cursor()
             self.txt_input_excel.setText(file_path)
+            self.load_excel_sheets(file_path)
             self.load_excel_headers(file_path)
 
     def browse_output_gpkg(self):
@@ -202,43 +215,101 @@ class GCellGeneratorDialog(QDialog):
                 file_path += ".gpkg"
             self.txt_output_gpkg.setText(file_path)
 
+    def current_sheet_index(self):
+        """当前选的工作表序号；没选时默认 0（第一个）。"""
+        idx = self.cmb_sheet.currentIndex()
+        return idx if idx >= 0 else 0
+
+    def load_excel_sheets(self, file_path):
+        """选了输入文件后列出 Excel 的全部工作表；CSV 没有工作表，下拉框禁用。"""
+        self.cmb_sheet.blockSignals(True)
+        self.cmb_sheet.clear()
+        ext = os.path.splitext(file_path)[1].lower()
+        if ext == '.csv':
+            self.cmb_sheet.addItem("CSV 无工作表")
+            self.cmb_sheet.setEnabled(False)
+        else:
+            names = list_excel_sheets(file_path)
+            if names:
+                self.cmb_sheet.addItems(names)
+                self.cmb_sheet.setEnabled(True)
+            else:
+                self.cmb_sheet.addItem("（无法读取工作表）")
+                self.cmb_sheet.setEnabled(False)
+        self.cmb_sheet.setCurrentIndex(0)
+        self.cmb_sheet.blockSignals(False)
+
+    def on_sheet_changed(self, index):
+        """用户切换工作表：按新工作表重读表头（频段下拉值随表头一起刷新）。"""
+        if index < 0 or not self.excel_path:
+            return
+        self.set_busy_cursor()
+        self.load_excel_headers(self.excel_path)
+
     def load_excel_headers(self, file_path):
         try:
             self.excel_path = file_path
             ext = os.path.splitext(file_path)[1].lower()
 
             if ext == '.csv':
-                # Fast Header Extractor untuk CSV
+                # Fast Header Extractor untuk CSV：先探测编码，GBK 编码的中文表头按 UTF-8 读会乱码
+                enc = detect_csv_encoding(file_path)
                 try:
-                    df_head = pd.read_csv(file_path, nrows=0)
+                    df_head = pd.read_csv(file_path, nrows=0, encoding=enc)
                     columns = [str(col).strip() for col in df_head.columns]
                 except Exception:  # nosec B110 B112
                     import csv
-                    with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+                    with open(file_path, 'r', encoding=enc, errors='replace') as f:
                         reader = csv.reader(f)
                         columns = [str(h).strip() for h in next(reader)]
             else:
-                # GDAL Header Extractor untuk Excel (.xlsx/.xls)
-                ds = ogr.Open(file_path)
-                if ds is None:
-                    self.restore_cursor()
-                    QMessageBox.critical(self, "错误", "读取 Excel 文件结构失败。")
-                    return
-
+                # 表头优先用 openpyxl 读所选工作表的第一行：GDAL 读大表时，
+                # 表里若有超出表头列数的杂值会报“Adding too many columns...”而失败；
+                # openpyxl 没有这个限制。表头、数据、频段值三处必须用同一个工作表，否则会错位
+                columns = None
                 try:
-                    layer = ds.GetLayer(0)
-                    if layer is None:
+                    import openpyxl
+                    wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
+                    try:
+                        names = wb.sheetnames
+                        idx = self.current_sheet_index()
+                        if idx < 0 or idx >= len(names):
+                            idx = 0
+                        ws = wb.worksheets[idx]
+                        header = next(ws.iter_rows(values_only=True), ())
+                        # 与 fast_read_excel 的 openpyxl 分支用同一规则：空表头记 UNNAMED_{i}
+                        columns = []
+                        for i, h in enumerate(header):
+                            if h is not None:
+                                columns.append(str(h).strip())
+                            else:
+                                columns.append(f"UNNAMED_{i}")
+                    finally:
+                        wb.close()
+                except Exception:  # nosec B110 B112
+                    columns = None
+                if columns is None:
+                    # openpyxl 读不了（如 .xls 老格式），回落到 GDAL
+                    ds = ogr.Open(file_path)
+                    if ds is None:
                         self.restore_cursor()
-                        QMessageBox.critical(self, "错误", "读取 Excel 文件结构失败：文件中没有可读取的图层。")
+                        QMessageBox.critical(self, "错误", "读取 Excel 文件结构失败。")
                         return
-                    defn = layer.GetLayerDefn()
-                    if defn is None:
-                        self.restore_cursor()
-                        QMessageBox.critical(self, "错误", "读取 Excel 文件结构失败：图层定义为空。")
-                        return
-                    columns = [defn.GetFieldDefn(i).GetName() for i in range(defn.GetFieldCount())]
-                finally:
-                    ds = None
+
+                    try:
+                        layer = ds.GetLayer(self.current_sheet_index())
+                        if layer is None:
+                            self.restore_cursor()
+                            QMessageBox.critical(self, "错误", "读取 Excel 文件结构失败：文件中没有可读取的图层。")
+                            return
+                        defn = layer.GetLayerDefn()
+                        if defn is None:
+                            self.restore_cursor()
+                            QMessageBox.critical(self, "错误", "读取 Excel 文件结构失败：图层定义为空。")
+                            return
+                        columns = [defn.GetFieldDefn(i).GetName() for i in range(defn.GetFieldCount())]
+                    finally:
+                        ds = None
 
             if not columns:
                 self.restore_cursor()
@@ -356,7 +427,7 @@ class GCellGeneratorDialog(QDialog):
         self.lbl_status.setText(f"状态：正在读取列“{selected_col}”……")
         self.progress_bar.setRange(0, 0)
 
-        self.distinct_worker = DistinctValuesWorker(self.excel_path, selected_col, parent=self)
+        self.distinct_worker = DistinctValuesWorker(self.excel_path, selected_col, sheet=self.current_sheet_index(), parent=self)
         self.distinct_worker.finished_signal.connect(self.on_distinct_values_loaded)
         self.distinct_worker.error_signal.connect(self.on_worker_error)
         # 线程结束后自毁 + 清引用，避免每次切换频段都留一个 QThread 对象
@@ -540,6 +611,7 @@ class GCellGeneratorDialog(QDialog):
             band_col=band_col,
             band_configs=band_configs,
             band_colors=band_colors,
+            sheet=self.current_sheet_index(),
             parent=self
         )
 
@@ -582,7 +654,7 @@ class GCellGeneratorDialog(QDialog):
             extra_lines += f"\n• 注意：QML 样式文件写盘失败：{qml_err}（数据已生成，图层按默认样式添加）"
 
         layer_name = os.path.basename(gpkg_path).rsplit('.', 1)[0]
-        vlayer = QgsVectorLayer(f"{gpkg_path}|layername=GCell_4G", layer_name, "ogr")
+        vlayer = QgsVectorLayer(f"{gpkg_path}|layername={layer_name}", layer_name, "ogr")
 
         if vlayer.isValid():
             style_note = ""

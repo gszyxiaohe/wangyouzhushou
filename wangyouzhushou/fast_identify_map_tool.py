@@ -298,8 +298,8 @@ class FastIdentifyMapTool(QgsMapTool):
         canvas = self.iface.mapCanvas()
         tolerance = canvas.mapUnitsPerPixel() * TOLERANCE_PIXELS
         if self.dialog.identify_all_layers():
-            layers = [l for l in self.dialog.visible_layers_for_identify()
-                      if _layer_type(l) == Qgis.LayerType.Vector]
+            layers = [layer for layer in self.dialog.visible_layers_for_identify()
+                      if _layer_type(layer) == Qgis.LayerType.Vector]
         else:
             layer = self.dialog.current_layer()
             layers = [layer] if _layer_type(layer) == Qgis.LayerType.Vector else []

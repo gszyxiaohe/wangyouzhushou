@@ -164,9 +164,9 @@ class CellSearchDialog(QDialog):
     def refresh_layers(self):
         """列出工程里全部矢量图层，恢复跟随当前激活图层（没有时用 Main_GCell，再没有用第一个图层）。
         用户手动勾选过多图层时，再打开面板只要图层集合没变就保留已有勾选，不再强制只勾激活图层。"""
-        layers = [l for l in QgsProject.instance().mapLayers().values()
-                  if l.type() == Qgis.LayerType.Vector]
-        new_ids = [l.id() for l in layers]
+        layers = [layer for layer in QgsProject.instance().mapLayers().values()
+                  if layer.type() == Qgis.LayerType.Vector]
+        new_ids = [layer.id() for layer in layers]
         if self._layer_manual and self.list_layers.count() > 0:
             old_ids = [self.list_layers.item(i).data(Qt.ItemDataRole.UserRole)
                        for i in range(self.list_layers.count())]
@@ -186,7 +186,7 @@ class CellSearchDialog(QDialog):
         main_id = qgs_settings.value("WangYouZhuShou/main_gcell_layer_id", "")
         active = self.iface.activeLayer()
         active_id = active.id() if active and active.type() == Qgis.LayerType.Vector else ""
-        layer_ids = [l.id() for l in layers]
+        layer_ids = [layer.id() for layer in layers]
         if active_id in layer_ids:
             default_id = active_id
         elif main_id in layer_ids:
@@ -279,7 +279,7 @@ class CellSearchDialog(QDialog):
         if len(layers) == 1:
             self.lbl_count.setText(f"图层：{layers[0].name()}（{layers[0].featureCount()} 个要素）")
         else:
-            total = sum(l.featureCount() for l in layers)
+            total = sum(layer.featureCount() for layer in layers)
             self.lbl_count.setText(f"已选 {len(layers)} 个图层（共 {total} 个要素）")
 
     def _fill_field_combo(self):
